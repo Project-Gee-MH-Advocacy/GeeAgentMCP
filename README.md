@@ -1,15 +1,18 @@
 # GeeAgentMCP
 
-**Local verification** · GitHub Actions is disabled across all 12 Project Gee repositories.
-Run `bash scripts/test.sh` with JDK 21.
-Include your revision, commands and results in the review. Keep Actions disabled until the owner explicitly resumes it.
+[ProjectGee.com](https://projectgee.com/) · [How Gee works](https://projectgee.com/rights/how-it-works) · [Technical documentation](https://github.com/Project-Gee-MH-Advocacy/GeeTechnicalDocumentation#readme) · [Source lookup](https://github.com/Project-Gee-MH-Advocacy/GeeTechnicalDocumentation/blob/main/examples/GeeAgentMCP.md)
 
-A reader can check a public source’s title, edition and destination before opening it.
-This Java 21 library implements the Project Gee Model Context Protocol (MCP) lookup contract locally.
-It includes a read-only tool and a client that requires a fresh decision for each lookup.
+Look up one approved public source by ID. This Java 21 library returns its title, edition and URL
+for the reader to inspect. The local Model Context Protocol (MCP) tool and client require no server.
+The caller supplies the reviewed passage separately when checking a claim.
 
 [Run the tests](#1-run-the-tests) · [Inspect the contract](#2-inspect-the-contract) ·
 [Connect the client](#3-connect-the-client) · [Troubleshoot](#4-troubleshoot-a-lookup)
+
+> **Local verification** · Run `bash scripts/test.sh` with JDK 21.
+>
+> GitHub Actions is paused. Record the revision, commands and results in your review.
+> Keep Actions disabled until the owner explicitly resumes it.
 
 ```mermaid
 sequenceDiagram
@@ -42,7 +45,7 @@ Metadata identifies a source. A factual answer still requires a separately revie
 
 ## 1. Run the tests
 
-Use Bash and JDK 21. From the repository root run
+Use Bash and JDK 21 in the repository root.
 
 ```bash
 bash scripts/test.sh
