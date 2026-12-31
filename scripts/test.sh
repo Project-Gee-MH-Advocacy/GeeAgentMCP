@@ -10,7 +10,12 @@ for tool in javac java mktemp; do
 done
 cd "$(dirname "$0")/.."
 release=$(<.java-version)
-[[ $(javac -version 2>&1) == "javac $release."* ]] || { echo "Use JDK $release" >&2; exit 1; }
+compiler=$(javac -version)
+[[ $compiler == "javac $release" || $compiler == "javac $release."* ]] || {
+  printf 'Use JDK %s (found %s)\n' "$release" "$compiler" >&2
+  exit 1
+}
+printf '%s\n' "$compiler"
 classes=$(mktemp -d "${TMPDIR:-/tmp}/gee-mcp.XXXXXXXX")
 trap 'rm -rf -- "$classes"' EXIT
 sources=(

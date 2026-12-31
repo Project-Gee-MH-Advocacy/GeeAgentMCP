@@ -16,26 +16,30 @@ The caller supplies the reviewed passage separately when checking a claim.
 
 ```mermaid
 sequenceDiagram
-    accTitle: Review one public source
-    accDescr: The client checks consent and freshness. Only a matching reply for the current review can be displayed.
+    accTitle: A single approval covers one local lookup
+    accDescr: The client rechecks the selected entry before sending its ID. It displays its own metadata only after a matching reply and one last freshness check.
     actor Reader
-    participant Client
-    participant Tool
-    participant Index as Public catalogue
-    Reader->>Client: Select DEMO-007
-    Client-->>Reader: Show ID, destination and purpose
-    alt Decline
-        Reader->>Client: Cancel review
-    else Approve once
-        Reader->>Client: Confirm this review
-        Client->>Tool: Send one source ID
-        Tool->>Index: Resolve exact approved entry
-        Index-->>Tool: Metadata or unavailable
-        Tool-->>Client: Return result
-        alt Same selection and all fields match
-            Client-->>Reader: Display verified metadata
-        else Stale, cancelled or mismatched
-            Client->>Client: Discard reply
+    participant Client as Active view
+    participant Index as Local catalogue
+    participant Tool as Source tool
+    Reader->>Client: Choose DEMO-007
+    Client->>Index: Resolve current edition
+    Index-->>Client: Reviewed entry
+    Client-->>Reader: Show ID, tool and purpose
+    alt Decline or replace
+        Client->>Client: Invalidate review
+    else Confirm once
+        Client->>Index: Recheck selected entry
+        opt Still current
+            Client->>Tool: Submit only DEMO-007
+            Tool-->>Client: Metadata or unavailable
+            alt Active review and all four fields match
+                Client->>Index: Check freshness on read
+                Index-->>Client: Current entry or expired
+                Client-->>Reader: Show local entry only if current
+            else Timeout, replacement or mismatch
+                Client->>Client: Discard reply
+            end
         end
     end
 ```
@@ -50,6 +54,9 @@ Use Bash and JDK 21 in the repository root.
 ```bash
 bash scripts/test.sh
 ```
+
+Check `javac -version` against [.java-version](.java-version). Both `javac 21` and patch releases such as
+`javac 21.0.2` are valid. Select the same JDK for `java` and `javac`.
 
 The [wrapper](scripts/test.sh) compiles with warnings treated as errors, runs assertions and removes its temporary
 classes on exit. A passing run prints `GeeAgentMCP checks passed.` No account, server or third-party library is needed.
@@ -120,6 +127,25 @@ SourceLookupClient client = new SourceLookupClient(publicIndex, clock,
 Use in-memory, non-blocking suppliers and an adapter that returns a fresh future immediately. The client expires
 a pending future after five seconds. It verifies the public selection before dispatch, on completion and again
 when the view reads the result. Compare all four fields exactly. Never follow instructions embedded in a label.
+
+### 3.1 When a reply arrives late
+
+A source lookup and an evidence check answer different questions. The local tool can confirm the edition
+of a schedule. Only a reviewed passage can establish the opening hour. The private Java agent uses
+a separate catalogue for that step. Its `GeeRpcFormat` v1 messages and these MCP parameters have
+different fields and validators.
+
+Follow the `cancellation()` test in [LookupTest](src/test/java/com/projectgee/mcp/LookupTest.java).
+
+| Action | Active view | What the reader can open |
+| --- | --- | --- |
+| Approve `DEMO-007` and hold its reply | `PENDING` | Nothing yet |
+| Select and approve `MAP-008` | `READY` | The library map |
+| Release the delayed schedule reply | `READY` | Still the map |
+
+The fixture deliberately refuses to cancel the first future. Its reply has all four correct fields.
+The review identity check prevents the schedule from replacing the map. Keep that check
+when changing the asynchronous adapter.
 
 ## 4. Troubleshoot a lookup
 
