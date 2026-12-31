@@ -1,11 +1,11 @@
 # GeeAgentMCP
 
 **Local verification** · GitHub Actions is disabled across all 12 Project Gee repositories.
-Run `bash scripts/test.sh` with JDK 17.
+Run `bash scripts/test.sh` with JDK 21.
 Include your revision, commands and results in the review. Keep Actions disabled until the owner explicitly resumes it.
 
 A reader can check a public source’s title, edition and destination before opening it.
-This Java 17 library implements the Project Gee Model Context Protocol (MCP) lookup contract locally.
+This Java 21 library implements the Project Gee Model Context Protocol (MCP) lookup contract locally.
 It includes a read-only tool and a client that requires a fresh decision for each lookup.
 
 [Run the tests](#1-run-the-tests) · [Inspect the contract](#2-inspect-the-contract) ·
@@ -42,7 +42,7 @@ Metadata identifies a source. A factual answer still requires a separately revie
 
 ## 1. Run the tests
 
-Use Bash and a Java Development Kit with Java 17 release support. From the repository root run
+Use Bash and JDK 21. From the repository root run
 
 ```bash
 bash scripts/test.sh

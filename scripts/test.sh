@@ -10,12 +10,12 @@ for tool in javac java mktemp; do
 done
 cd "$(dirname "$0")/.."
 release=$(<.java-version)
-javac -version
+[[ $(javac -version 2>&1) == "javac $release."* ]] || { echo "Use JDK $release" >&2; exit 1; }
 classes=$(mktemp -d "${TMPDIR:-/tmp}/gee-mcp.XXXXXXXX")
 trap 'rm -rf -- "$classes"' EXIT
 sources=(
   src/main/java/com/projectgee/mcp/*.java
   src/test/java/com/projectgee/mcp/*.java
 )
-javac --release "$release" -encoding UTF-8 -Xlint:all -Werror -d "$classes" "${sources[@]}"
+javac --source "$release" --target "$release" -encoding UTF-8 -Xlint:all -Werror -d "$classes" "${sources[@]}"
 java -ea -cp "$classes" com.projectgee.mcp.LookupTest
