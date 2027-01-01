@@ -1,6 +1,6 @@
 # GeeAgentMCP
 
-[ProjectGee.com](https://projectgee.com/) · [How Gee works](https://projectgee.com/rights/how-it-works) · [Technical documentation](https://github.com/Project-Gee-MH-Advocacy/GeeTechnicalDocumentation#readme) · [Source lookup](https://github.com/Project-Gee-MH-Advocacy/GeeTechnicalDocumentation/blob/main/examples/GeeAgentMCP.md)
+[ProjectGee.com](https://projectgee.com/) · [How Gee works](https://projectgee.com/rights/how-it-works) · [Technical documentation](https://github.com/Project-Gee-MH-Advocacy/GeeTechnicalDocumentation#readme) · [Source lookup](https://github.com/Project-Gee-MH-Advocacy/GeeTechnicalDocumentation/blob/main/documentation/examples/GeeAgentMCP.md)
 
 Look up one approved public source by ID. This Java 21 library returns its title, edition and URL
 for the reader to inspect. The local Model Context Protocol (MCP) tool and client require no server.
@@ -62,7 +62,7 @@ The [wrapper](scripts/test.sh) compiles with warnings treated as errors, runs as
 classes on exit. A passing run prints `GeeAgentMCP checks passed.` No account, server or third-party library is needed.
 
 [LookupTest](src/test/java/com/projectgee/mcp/LookupTest.java) runs the
-[synthetic catalogue example](https://github.com/Project-Gee-MH-Advocacy/GeeTechnicalDocumentation/blob/main/examples/GeeAgentMCP.md).
+[synthetic catalogue example](https://github.com/Project-Gee-MH-Advocacy/GeeTechnicalDocumentation/blob/main/documentation/examples/GeeAgentMCP.md).
 It counts calls and controls delayed replies using futures. No example uses a protected record.
 
 ## 2. Inspect the contract
