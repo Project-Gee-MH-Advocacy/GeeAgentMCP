@@ -90,14 +90,18 @@ Do not trim, split or infer a match. The following object is the complete succes
 }
 ```
 
-| Input or event                                                    | Observable outcome                               |
-| ----------------------------------------------------------------- | ------------------------------------------------ |
-| Extra field, invalid ID or wrong tool                             | `INVALID_ARGUMENTS` before reading the catalogue |
-| Unknown or ineligible ID, missing or expired index                | `UNAVAILABLE` and an empty object                |
-| One approved ID                                                   | `AVAILABLE` and exactly four string fields       |
-| Different path on the same host, wrong type or extra result field | Client withholds metadata                        |
-| Approval after a decline or a second use of the same review       | Zero additional calls                            |
-| A delayed reply arrives after replacement                         | New selection remains unchanged                  |
+- **Input or event** — Extra field, invalid ID or wrong tool
+  - **Observable outcome** — `INVALID_ARGUMENTS` before reading the catalogue
+- **Input or event** — Unknown or ineligible ID, missing or expired index
+  - **Observable outcome** — `UNAVAILABLE` and an empty object
+- **Input or event** — One approved ID
+  - **Observable outcome** — `AVAILABLE` and exactly four string fields
+- **Input or event** — Different path on the same host, wrong type or extra result field
+  - **Observable outcome** — Client withholds metadata
+- **Input or event** — Approval after a decline or a second use of the same review
+  - **Observable outcome** — Zero additional calls
+- **Input or event** — A delayed reply arrives after replacement
+  - **Observable outcome** — New selection remains unchanged
 
 [PublicCatalogue](src/main/java/com/projectgee/mcp/PublicCatalogue.java) takes only reviewed public entries and
 an exclusive expiry instant. Duplicate IDs fail construction. An HTTPS URL must have a host and no user information.
@@ -137,11 +141,15 @@ different fields and validators.
 
 Follow the `cancellation()` test in [LookupTest](src/test/java/com/projectgee/mcp/LookupTest.java).
 
-| Action | Active view | What the reader can open |
-| --- | --- | --- |
-| Approve `DEMO-007` and hold its reply | `PENDING` | Nothing yet |
-| Select and approve `MAP-008` | `READY` | The library map |
-| Release the delayed schedule reply | `READY` | Still the map |
+- **Action** — Approve `DEMO-007` and hold its reply
+  - **Active view** — `PENDING`
+  - **What the reader can open** — Nothing yet
+- **Action** — Select and approve `MAP-008`
+  - **Active view** — `READY`
+  - **What the reader can open** — The library map
+- **Action** — Release the delayed schedule reply
+  - **Active view** — `READY`
+  - **What the reader can open** — Still the map
 
 The fixture deliberately refuses to cancel the first future. Its reply has all four correct fields.
 The review identity check prevents the schedule from replacing the map. Keep that check
