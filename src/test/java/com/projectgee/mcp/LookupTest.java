@@ -38,6 +38,7 @@ public final class LookupTest {
         approval();
         matchAllFields();
         cancellation();
+        reentrantCancellation();
         revalidation();
         unavailable();
         System.out.println("GeeAgentMCP checks passed.");
@@ -52,6 +53,10 @@ public final class LookupTest {
         Reply bad = new Reply(Status.INVALID_ARGUMENTS, Map.of());
         assert tool.call(null).equals(bad);
         assert tool.call(Map.of()).equals(bad);
+        assert tool.call(Map.of("name", PublicSourceTool.NAME, "arguments", DEMO.sourceId())).equals(bad);
+        rejects(() -> new Params(null));
+        rejects(() -> new Reply(Status.UNAVAILABLE, DEMO.fields()));
+        assert !new Params(DEMO.sourceId()).toString().contains(DEMO.sourceId());
         assert tool.call(Map.of("name", "different", "arguments", REQUEST.get("arguments"))).equals(bad);
         assert tool.call(Map.of("name", PublicSourceTool.NAME, "arguments", REQUEST.get("arguments"),
                 "question", "fictional")).equals(bad);
@@ -74,7 +79,25 @@ public final class LookupTest {
         assert !EXPECTED.toString().contains(DEMO.sourceId());
     }
 
+    private static void rejects(Runnable action) {
+        try {
+            action.run();
+            throw new AssertionError("Invalid input accepted");
+        } catch (IllegalArgumentException expected) {
+            assert !expected.getMessage().contains(DEMO.sourceId());
+        }
+    }
+
     private static void trustedIndex() {
+        assert !DEMO.toString().contains(DEMO.url());
+        assert INDEX.find("bad", NOW).isEmpty();
+        rejects(() -> new Metadata("bad", "Title", "2", DEMO.url()));
+        for (String title : new String[] {null, " ", "x".repeat(257), "x\ny"}) {
+            rejects(() -> new Metadata(DEMO.sourceId(), title, "2", DEMO.url()));
+        }
+        rejects(() -> new Metadata(DEMO.sourceId(), "Title", "x".repeat(65), DEMO.url()));
+        rejects(() -> new Metadata(DEMO.sourceId(), "Title", "2", " "));
+        rejects(() -> new Metadata(DEMO.sourceId(), "Title", "2", "https:/no-host"));
         for (String url : List.of("http://example.org", "https://name@example.org", "/guide", "https://", "file:/x")) {
             try {
                 new Metadata("DEMO-007", "Title", "2", url);
@@ -99,7 +122,10 @@ public final class LookupTest {
             assert params.fields().equals(REQUEST);
             return CompletableFuture.completedFuture(tool.call(params.fields()));
         });
+        assert client.select(null).isEmpty();
         assert client.select("UNKNOWN-009").isEmpty();
+        client.cancel(null);
+        assert client.state() == State.UNAVAILABLE;
         Review declined = client.select(DEMO.sourceId()).orElseThrow();
         client.cancel(declined);
         assert client.state() == State.CANCELLED && !client.approve(declined);
@@ -147,6 +173,31 @@ public final class LookupTest {
             assert client.approve(client.select(MAP.sourceId()).orElseThrow());
             assert attempts.get() == 1 && delayed.complete(EXPECTED);
             assert client.result().orElseThrow().equals(MAP);
+        }
+    }
+
+    // The adapter can synchronously dismiss this lookup and start another before returning.
+    private static void reentrantCancellation() {
+        for (boolean replace : List.of(true, false)) {
+            var first = new CompletableFuture<Reply>();
+            var next = new CompletableFuture<Reply>();
+            var selected = new AtomicReference<Review>();
+            var owner = new AtomicReference<SourceLookupClient>();
+            var client = new SourceLookupClient(() -> INDEX, CLOCK, request -> {
+                if (request.sourceId().equals(MAP.sourceId())) return next;
+                var view = owner.get();
+                view.cancel(selected.get());
+                if (replace) assert view.approve(view.select(MAP.sourceId()).orElseThrow());
+                return first;
+            });
+            owner.set(client);
+            selected.set(client.select(DEMO.sourceId()).orElseThrow());
+            assert client.approve(selected.get()) && first.isCancelled();
+            assert client.state() == (replace ? State.PENDING : State.CANCELLED);
+            if (replace) {
+                next.complete(new Reply(Status.UNAVAILABLE, Map.of()));
+                assert client.state() == State.UNAVAILABLE && client.result().isEmpty();
+            }
         }
     }
 

@@ -69,7 +69,7 @@ public final class SourceLookupClient {
         state = State.PENDING;
         try {
             CompletableFuture<Reply> reply = Objects.requireNonNull(adapter.submit(new Params(review.sourceId())));
-            if (current != review || state != State.PENDING) {
+            if (!isPending(review)) {
                 reply.cancel(false);
                 return true;
             }
@@ -101,8 +101,12 @@ public final class SourceLookupClient {
         return PublicSourceTool.resolve(index, clock, review.sourceId()).filter(review.selected::equals).isPresent();
     }
 
+    private boolean isPending(Review review) {
+        return state == State.PENDING && current == review;
+    }
+
     private synchronized void finish(Review review, Reply reply) {
-        if (current != review || state != State.PENDING) return;
+        if (!isPending(review)) return;
         pending = null;
         if (reply == null || reply.status() != Status.AVAILABLE
                 || !review.selected.fields().equals(reply.structuredContent()) || !isCurrent(review)) {
