@@ -61,13 +61,13 @@ Check `javac -version` against [.java-version](.java-version). Both `javac 21` a
 The [wrapper](scripts/test.sh) compiles with warnings treated as errors, runs assertions and removes its temporary
 classes on exit. A passing run prints `GeeAgentMCP checks passed.` No account, server or third-party library is needed.
 
-[LookupTest](src/test/java/com/projectgee/mcp/LookupTest.java) runs the
+[LookupTest](tst/com/projectgee/mcp/LookupTest.java) runs the
 [synthetic catalogue example](https://github.com/Project-Gee-MH-Advocacy/GeeTechnicalDocumentation/blob/main/documentation/examples/GeeAgentMCP.md).
 It counts calls and controls delayed replies using futures. No example uses a protected record.
 
 ## 2. Inspect the contract
 
-[PublicSourceTool](src/main/java/com/projectgee/mcp/PublicSourceTool.java) accepts a decoded `tools/call`
+[PublicSourceTool](src/com/projectgee/mcp/PublicSourceTool.java) accepts a decoded `tools/call`
 **params** object. A future transport must enforce size bounds and reject duplicate JSON keys before decoding.
 The library does not implement JSON-RPC framing, transport or server discovery.
 
@@ -103,14 +103,14 @@ Do not trim, split or infer a match. The following object is the complete succes
 - **Input or event** — A delayed reply arrives after replacement
   - **Observable outcome** — New selection remains unchanged
 
-[PublicCatalogue](src/main/java/com/projectgee/mcp/PublicCatalogue.java) takes only reviewed public entries and
+[PublicCatalogue](src/com/projectgee/mcp/PublicCatalogue.java) takes only reviewed public entries and
 an exclusive expiry instant. Duplicate IDs fail construction. An HTTPS URL must have a host and no user information.
 The catalogue owner verifies the destination, publisher and edition before inclusion. The tool never searches
 protected data. Keep private collections outside both catalogue suppliers.
 
 ## 3. Connect the client
 
-Create one [SourceLookupClient](src/main/java/com/projectgee/mcp/SourceLookupClient.java) per view.
+Create one [SourceLookupClient](src/com/projectgee/mcp/SourceLookupClient.java) per view.
 Given trusted local snapshot suppliers `publicIndex` and `toolIndex` and a shared `Clock clock`, wire the adapter as follows.
 
 ```java
@@ -139,7 +139,7 @@ of a schedule. Only a reviewed passage can establish the opening hour. The priva
 a separate catalogue for that step. Its `GeeRpcFormat` v1 messages and these MCP parameters have
 different fields and validators.
 
-Follow the `cancellation()` test in [LookupTest](src/test/java/com/projectgee/mcp/LookupTest.java).
+Follow the `cancellation()` test in [LookupTest](tst/com/projectgee/mcp/LookupTest.java).
 
 - **Action** — Approve `DEMO-007` and hold its reply
   - **Active view** — `PENDING`
@@ -165,3 +165,10 @@ and rerun the tests before reconnecting a consumer.
 A public ID can reveal the reader’s interests. Keep reviews and replies in memory for the active interaction.
 Do not log IDs, titles, URLs, payloads or exception contents. Report errors with synthetic reproductions only.
 Keep external transport, credentials, model calls and passage retrieval outside this package.
+
+## Build checks
+
+Run `make build` with [GeeTestingPlatform](https://github.com/Project-Gee-MH-Advocacy/GeeTestingPlatform#build-with-java-checks)
+beside this checkout. Follow its setup for JDK 21, Node.js 24, Checkstyle
+and JaCoCo. The build checks Java packages, style and script tests.
+Production Java requires 100% branch and at least 90% line coverage.

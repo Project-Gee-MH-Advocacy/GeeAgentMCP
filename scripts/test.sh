@@ -19,8 +19,8 @@ printf '%s\n' "$compiler"
 classes=$(mktemp -d "${TMPDIR:-/tmp}/gee-mcp.XXXXXXXX")
 trap 'rm -rf -- "$classes"' EXIT
 sources=(
-  src/main/java/com/projectgee/mcp/*.java
-  src/test/java/com/projectgee/mcp/*.java
+  src/com/projectgee/mcp/*.java
+  tst/com/projectgee/mcp/*.java
 )
 javac --source "$release" --target "$release" -encoding UTF-8 -Xlint:all -Werror -d "$classes" "${sources[@]}"
 java -ea -cp "$classes" com.projectgee.mcp.LookupTest
