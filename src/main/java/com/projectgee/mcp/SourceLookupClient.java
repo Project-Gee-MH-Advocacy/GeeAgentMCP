@@ -39,6 +39,7 @@ public final class SourceLookupClient {
     private final Supplier<PublicCatalogue> index;
     private final Clock clock;
     private final LocalAdapter adapter;
+    private long selectionVersion;
     private Review current;
     private State state = State.EMPTY;
     private CompletableFuture<Reply> pending;
@@ -51,9 +52,12 @@ public final class SourceLookupClient {
 
     /** Replace any prior review or result. Selecting a source does not invoke the tool. */
     public synchronized Optional<Review> select(String id) {
+        // Cancellation and resolution can each start a newer selection before this one has a Review.
+        long version = ++selectionVersion;
         clear(State.UNAVAILABLE);
+        if (version != selectionVersion) return Optional.empty();
         Optional<Metadata> selected = PublicSourceTool.resolve(index, clock, id);
-        if (selected.isEmpty()) return Optional.empty();
+        if (version != selectionVersion || selected.isEmpty()) return Optional.empty();
         current = new Review(selected.get());
         state = State.REVIEW;
         return Optional.of(current);
@@ -61,11 +65,7 @@ public final class SourceLookupClient {
 
     /** Accept exactly one explicit approval. True means consumed, not that the tool returned a result. */
     public synchronized boolean approve(Review review) {
-        if (state != State.REVIEW || review != current) return false;
-        if (!isCurrent(review)) {
-            clear(State.UNAVAILABLE);
-            return false;
-        }
+        if (state != State.REVIEW || review != current || !revalidate()) return false;
         state = State.PENDING;
         try {
             CompletableFuture<Reply> reply = Objects.requireNonNull(adapter.submit(new Params(review.sourceId())));
@@ -88,17 +88,25 @@ public final class SourceLookupClient {
     }
 
     public synchronized State state() {
-        if (current != null && !isCurrent(current)) clear(State.UNAVAILABLE);
+        revalidate();
         return state;
     }
 
     /** Return only the selected, independently approved values, never a remote object or a clickable action. */
     public synchronized Optional<Metadata> result() {
-        return state() == State.READY ? Optional.of(current.selected) : Optional.empty();
+        return revalidate() && state == State.READY ? Optional.of(current.selected) : Optional.empty();
     }
 
-    private boolean isCurrent(Review review) {
-        return PublicSourceTool.resolve(index, clock, review.sourceId()).filter(review.selected::equals).isPresent();
+    private boolean revalidate() {
+        Review review = current;
+        if (review == null) return false;
+        State before = state;
+        boolean valid = PublicSourceTool.resolve(index, clock, review.sourceId())
+                .filter(review.selected::equals).isPresent();
+        // The supplier or clock can synchronously cancel, replace or approve the review.
+        if (current != review || state != before) return false;
+        if (!valid) clear(State.UNAVAILABLE);
+        return valid;
     }
 
     private boolean isPending(Review review) {
@@ -109,11 +117,11 @@ public final class SourceLookupClient {
         if (!isPending(review)) return;
         pending = null;
         if (reply == null || reply.status() != Status.AVAILABLE
-                || !review.selected.fields().equals(reply.structuredContent()) || !isCurrent(review)) {
+                || !review.selected.fields().equals(reply.structuredContent())) {
             clear(State.UNAVAILABLE);
             return;
         }
-        state = State.READY;
+        if (revalidate()) state = State.READY;
     }
 
     private void clear(State next) {

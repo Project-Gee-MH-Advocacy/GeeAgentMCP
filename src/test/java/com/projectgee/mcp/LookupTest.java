@@ -15,6 +15,7 @@ import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Supplier;
 
 public final class LookupTest {
     private static final Instant NOW = Instant.parse("2030-05-01T00:00:00Z");
@@ -39,6 +40,9 @@ public final class LookupTest {
         matchAllFields();
         cancellation();
         reentrantCancellation();
+        reentrantRevalidation();
+        nestedApproval();
+        reentrantSelection();
         revalidation();
         unavailable();
         System.out.println("GeeAgentMCP checks passed.");
@@ -201,13 +205,111 @@ public final class LookupTest {
         }
     }
 
+    // Only the next read runs the callback. A lookup started by that callback sees the normal index.
+    private static final class CallbackCatalogue implements Supplier<PublicCatalogue> {
+        private Supplier<PublicCatalogue> next = () -> INDEX;
+
+        @Override public PublicCatalogue get() {
+            var read = next;
+            next = () -> INDEX;
+            return read.get();
+        }
+    }
+
+    private static void reentrantRevalidation() {
+        for (String operation : List.of("approve", "complete", "state", "result")) {
+            for (PublicCatalogue snapshot : List.of(INDEX, EXPIRED)) {
+                reentrantRevalidation(operation, snapshot, false);
+                reentrantRevalidation(operation, snapshot, true);
+            }
+        }
+    }
+
+    private static void reentrantRevalidation(String operation, PublicCatalogue snapshot, boolean replace) {
+        var catalogue = new CallbackCatalogue();
+        var calls = new AtomicInteger();
+        var first = new CompletableFuture<Reply>();
+        var client = new SourceLookupClient(catalogue, CLOCK, request ->
+                calls.incrementAndGet() == 1 ? first : CompletableFuture.completedFuture(EXPECTED));
+        Review original = client.select(DEMO.sourceId()).orElseThrow();
+        boolean approving = operation.equals("approve");
+        if (!approving) assert client.approve(original);
+        if (operation.equals("state") || operation.equals("result")) assert first.complete(EXPECTED);
+
+        var replacement = new AtomicReference<Review>();
+        catalogue.next = () -> {
+            if (replace) replacement.set(client.select(DEMO.sourceId()).orElseThrow());
+            else client.cancel(original);
+            return snapshot;
+        };
+        State expected = replace ? State.REVIEW : State.CANCELLED;
+        switch (operation) {
+            case "approve" -> {
+                boolean consumed = client.approve(original);
+                assert !consumed : "consumed=" + consumed + " calls=" + calls + " state=" + client.state();
+            }
+            case "complete" -> { assert first.complete(EXPECTED); }
+            case "state" -> { assert client.state() == expected; }
+            case "result" -> { assert client.result().isEmpty(); }
+            default -> throw new AssertionError(operation);
+        }
+        assert calls.get() == (approving ? 0 : 1);
+        assert client.state() == expected && client.result().isEmpty() && !client.approve(original);
+        if (replace) {
+            assert client.approve(replacement.get());
+            if (approving) assert first.complete(EXPECTED);
+            assert client.result().orElseThrow().equals(DEMO);
+        }
+    }
+
+    private static void nestedApproval() {
+        var catalogue = new CallbackCatalogue();
+        var calls = new AtomicInteger();
+        var tool = new PublicSourceTool(() -> INDEX, CLOCK);
+        var client = new SourceLookupClient(catalogue, CLOCK, request -> {
+            calls.incrementAndGet();
+            return CompletableFuture.completedFuture(tool.call(request.fields()));
+        });
+        Review original = client.select(DEMO.sourceId()).orElseThrow();
+        catalogue.next = () -> {
+            assert client.approve(original);
+            return INDEX;
+        };
+        assert !client.approve(original) && calls.get() == 1 && client.state() == State.READY;
+        catalogue.next = () -> {
+            assert client.approve(client.select(MAP.sourceId()).orElseThrow());
+            return INDEX;
+        };
+        assert client.result().isEmpty();
+        assert client.result().orElseThrow().equals(MAP);
+    }
+
+    private static void reentrantSelection() {
+        var catalogue = new CallbackCatalogue();
+        var first = new CompletableFuture<Reply>();
+        var client = new SourceLookupClient(catalogue, CLOCK, request -> first);
+        assert client.approve(client.select(DEMO.sourceId()).orElseThrow());
+        var replacement = new AtomicReference<Review>();
+        first.whenComplete((value, error) -> replacement.set(client.select(MAP.sourceId()).orElseThrow()));
+        assert client.select(DEMO.sourceId()).isEmpty() && first.isCancelled();
+        client.cancel(replacement.get());
+        assert client.state() == State.CANCELLED;
+        catalogue.next = () -> {
+            client.cancel(client.select(MAP.sourceId()).orElseThrow());
+            return INDEX;
+        };
+        assert client.select(DEMO.sourceId()).isEmpty() && client.state() == State.CANCELLED;
+    }
+
     private static void revalidation() {
         AtomicReference<PublicCatalogue> current = new AtomicReference<>(INDEX);
         CompletableFuture<Reply> delayed = new CompletableFuture<>();
-        SourceLookupClient client = new SourceLookupClient(current::get, CLOCK, request -> delayed);
+        var calls = new AtomicInteger();
+        SourceLookupClient client = new SourceLookupClient(current::get, CLOCK, request ->
+                calls.incrementAndGet() == 1 ? delayed : CompletableFuture.completedFuture(EXPECTED));
         Review stale = client.select(DEMO.sourceId()).orElseThrow();
         current.set(EXPIRED);
-        assert !client.approve(stale) && client.state() == State.UNAVAILABLE;
+        assert !client.approve(stale) && client.state() == State.UNAVAILABLE && calls.get() == 0;
         current.set(INDEX);
         assert client.approve(client.select(DEMO.sourceId()).orElseThrow());
         current.set(new PublicCatalogue(List.of(new Metadata(DEMO.sourceId(), DEMO.title(), "3", DEMO.url())),
@@ -216,7 +318,10 @@ public final class LookupTest {
         assert client.result().isEmpty();
         current.set(INDEX);
         assert client.result().isEmpty();
-        assert client.approve(client.select(DEMO.sourceId()).orElseThrow()) && client.result().isPresent();
+        Review review = client.select(DEMO.sourceId()).orElseThrow();
+        var copy = new Metadata(DEMO.sourceId(), DEMO.title(), DEMO.edition(), DEMO.url());
+        current.set(new PublicCatalogue(List.of(copy), NOW.plusSeconds(60)));
+        assert client.approve(review) && client.result().orElseThrow() == DEMO;
         current.set(EXPIRED);
         assert client.result().isEmpty();
     }
