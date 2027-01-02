@@ -129,13 +129,13 @@ SourceLookupClient client = new SourceLookupClient(publicIndex, clock,
    A cancellation cannot retract an already dispatched request. Late replies cannot restore a cancelled view.
 
 Use in-memory, non-blocking suppliers and an adapter that returns a fresh future immediately. The client expires
-a pending future after five seconds. It verifies the public selection before dispatch, on completion and again
+a pending future after 5,000 ms. It verifies the public selection before dispatch, on completion and again
 when the view reads the result. Compare all four fields exactly. Never follow instructions embedded in a label.
 
 ### 3.1 When a reply arrives late
 
 A source lookup and an evidence check answer different questions. The local tool can confirm the edition
-of a schedule. Only a reviewed passage can establish the opening hour. The private Java agent uses
+of a schedule. Only a reviewed passage can establish the opening hour. The Java DEV agent uses
 a separate catalogue for that step. Its `GeeRpcFormat` v1 messages and these MCP parameters have
 different fields and validators.
 
@@ -154,6 +154,11 @@ Follow the `cancellation()` test in [LookupTest](src/test/java/com/projectgee/mc
 The fixture deliberately refuses to cancel the first future. Its reply has all four correct fields.
 The review identity check prevents the schedule from replacing the map. Keep that check
 when changing the asynchronous adapter.
+
+**What if a callback changes the selection?** A catalogue read can cancel or replace a review
+before it returns. In `reentrantRevalidation()`, approval of the old review must fail without
+dispatching a call. In `nestedApproval()`, a nested approval may already have sent the lookup.
+The outer approval must leave the call count at one. Run `bash scripts/test.sh` after changing either path.
 
 ## 4. Troubleshoot a lookup
 
